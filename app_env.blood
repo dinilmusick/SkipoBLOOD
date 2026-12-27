@@ -1,0 +1,42 @@
+namespace skipo_blood.app_env
+
+@derive(Copy, Eq, Show)
+pub enum EnvError {
+    InvalidDeclaration
+    DuplicateAppUrl
+    ForbiddenKey
+    MissingAppUrl
+}
+
+/// Ordinary downstream apps receive only their own APP_URL, never database credentials.
+pub fn app_env_example() -> str {
+    "APP_URL=\n"
+}
+
+pub fn validate_app_env(source: str) -> () fails { EnvError } {
+    let seen = false
+    for raw in source.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let decl = if line.starts_with("export ") {
+            line.replace("export ", "")
+        } else {
+            line.clone()
+        }
+        let eq_pos = try { decl.find("=")? } catch { _ => fail .InvalidDeclaration }
+        let key = decl[0u64..eq_pos].trim()
+        if key != "APP_URL" {
+            fail .ForbiddenKey
+        }
+        if seen {
+            fail .DuplicateAppUrl
+        }
+        seen = true
+    }
+    if !seen {
+        fail .MissingAppUrl
+    }
+    ()
+}
