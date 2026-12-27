@@ -1,0 +1,150 @@
+namespace skipo_blood.application
+
+@derive(Copy, Eq, Show)
+pub enum AppState {
+    Created
+    Running
+    Stopped
+    Disposed
+}
+
+@derive(Copy, Eq, Show)
+pub enum AppError {
+    InvalidName
+    DuplicateService
+    MissingDependency
+    CycleDetected
+    StartupFailed
+    NotRunning
+    Disposed
+    DuplicateCorrelation
+}
+
+@derive(Eq, Show)
+pub struct ServiceSpec {
+    pub id: str
+    pub dependencies: Vec<str>
+    pub fail_on_start: bool
+    pub started: bool
+}
+
+pub struct SkipoApplication {
+    pub name: str
+    pub version: str
+    pub state: AppState
+    pub services: Vec<ServiceSpec>
+    pub startup_order: Vec<str>
+    pub seen_correlations: Set<str>
+    pub workflow_log: Vec<str>
+}
+
+pub fn SkipoApplication.new(name: str, version: str) -> SkipoApplication fails { AppError } {
+    if name.trim().is_empty() { fail .InvalidName }
+    let services: Vec<ServiceSpec> = []
+    let order: Vec<str> = []
+    let log: Vec<str> = []
+    SkipoApplication {
+        name: name.clone()
+        version: version.clone()
+        state: .Created
+        services: move services
+        startup_order: move order
+        seen_correlations: Set.new()
+        workflow_log: move log
+    }
+}
+
+priv fn SkipoApplication.find_service(app: SkipoApplication, id: str) -> Option<u64> {
+    for i in 0u64..app.services.len() {
+        if app.services[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn SkipoApplication.register_service(mut app: SkipoApplication, id: str, move dependencies: Vec<str>, fail_on_start: bool) -> () fails { AppError } {
+    if app.state == .Disposed { fail .Disposed }
+    if app.find_service(id).is_some() { fail .DuplicateService }
+    app.services.push(ServiceSpec {
+        id: id.clone()
+        dependencies: move dependencies
+        fail_on_start: fail_on_start
+        started: false
+    })
+    ()
+}
+
+pub fn SkipoApplication.start(mut app: SkipoApplication) -> Vec<str> fails { AppError } {
+    if app.state == .Disposed { fail .Disposed }
+    for svc in app.services {
+        for dep in svc.dependencies {
+            if app.find_service(dep).is_none() { fail .MissingDependency }
+        }
+    }
+    let order: Vec<str> = []
+    let done: Set<str> = Set.new()
+    let total = app.services.len()
+    while order.len() < total {
+        let progressed = false
+        for svc in app.services {
+            if done.contains(svc.id) { continue }
+            let ready = true
+            for dep in svc.dependencies {
+                if !done.contains(dep) {
+                    ready = false
+                    break
+                }
+            }
+            if ready {
+                let _ = done.insert(svc.id.clone())
+                order.push(svc.id.clone())
+                progressed = true
+            }
+        }
+        if !progressed { fail .CycleDetected }
+    }
+    // Start in deterministic dependency order; roll back already-started services on failure.
+    let started_indices: Vec<u64> = []
+    for id in order {
+        let .Some(idx) = app.find_service(id) else { fail .MissingDependency }
+        if app.services[idx].fail_on_start {
+            for sidx in started_indices {
+                app.services[sidx].started = false
+            }
+            app.state = .Stopped
+            fail .StartupFailed
+        }
+        app.services[idx].started = true
+        started_indices.push(idx)
+    }
+    app.startup_order = order.clone()
+    app.state = .Running
+    order
+}
+
+pub fn SkipoApplication.run_workflow(mut app: SkipoApplication, correlation_id: str, steps: [str]) -> u64 fails { AppError } {
+    if app.state == .Disposed { fail .Disposed }
+    if app.state != .Running { fail .NotRunning }
+    if app.seen_correlations.contains(correlation_id) { fail .DuplicateCorrelation }
+    let _ = app.seen_correlations.insert(correlation_id.clone())
+    let executed: u64 = 0u64
+    for step in steps {
+        app.workflow_log.push("${correlation_id}:${step}")
+        executed += 1u64
+    }
+    executed
+}
+
+pub fn SkipoApplication.stop(mut app: SkipoApplication) -> () {
+    if app.state == .Disposed { return () }
+    for i in 0u64..app.services.len() {
+        app.services[i].started = false
+    }
+    app.state = .Stopped
+    ()
+}
+
+pub fn SkipoApplication.dispose(mut app: SkipoApplication) -> () {
+    app.stop()
+    app.state = .Disposed
+    ()
+}
