@@ -1,0 +1,39 @@
+namespace skipo_blood.scaffold
+
+@derive(Copy, Eq, Show)
+pub enum ScaffoldError {
+    InvalidAppName
+}
+
+@derive(Eq, Show)
+pub struct ScaffoldFile {
+    pub path: str
+    pub content: str
+}
+
+priv fn valid_pkg_name(name: str) -> bool {
+    let n = name.len()
+    if n == 0u64 || n > 64u64 { return false }
+    for i in 0u64..n {
+        let b = name.byte(i)
+        let ok = (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+        if !ok { return false }
+    }
+    true
+}
+
+pub fn scaffold_blood_app(pkg_name: str) -> Vec<ScaffoldFile> fails { ScaffoldError } {
+    if !valid_pkg_name(pkg_name) {
+        fail .InvalidAppName
+    }
+    let manifest = "Package {\n    name: \"${pkg_name}\"\n    version: \"0.1.0\"\n}\n"
+    let env_ex = skipo_blood.app_env.app_env_example()
+    let main_src = "namespace ${pkg_name}.main\n\npub fn app_name() -> str {\n    \"${pkg_name}\"\n}\n"
+    let test_src = "namespace ${pkg_name}.tests\n\ntest \"boots app\" {\n    assert ${pkg_name}.main.app_name() == \"${pkg_name}\"\n}\n"
+    [
+        ScaffoldFile { path: "package.blood", content: move manifest }
+        ScaffoldFile { path: ".env.example", content: move env_ex }
+        ScaffoldFile { path: "main.blood", content: move main_src }
+        ScaffoldFile { path: "app_tests.blood", content: move test_src }
+    ]
+}
