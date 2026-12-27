@@ -1,0 +1,70 @@
+namespace skipo_blood.tests
+
+test "application dependency startup workflows and repeat-safe dispose" {
+    let app = skipo_blood.application.SkipoApplication.new("studio", "0.1.0")?
+    app.register_service("gut", [], false)?
+    app.register_service("krnl", ["gut"], false)?
+    app.register_service("kloks", ["krnl"], false)?
+
+    let order = app.start()?
+    assert order.len() == 3u64
+    assert order[0u64] == "gut"
+    assert order[1u64] == "krnl"
+    assert order[2u64] == "kloks"
+
+    let count = app.run_workflow("corr-001", ["validate", "dispatch", "commit"])?
+    assert count == 3u64
+
+    let dup = try {
+        let _ = app.run_workflow("corr-001", ["retry"])?
+        false
+    } catch {
+        skipo_blood.application.AppError.DuplicateCorrelation => true
+        _ => false
+    }
+    assert dup
+
+    app.stop()
+    app.dispose()
+    app.dispose()
+    assert app.state == skipo_blood.application.AppState.Disposed
+}
+
+test "application rolls back started services on startup failure" {
+    let app = skipo_blood.application.SkipoApplication.new("rollback_demo", "0.1.0")?
+    app.register_service("core", [], false)?
+    app.register_service("broken", ["core"], true)?
+
+    let failed = try {
+        let _ = app.start()?
+        false
+    } catch {
+        skipo_blood.application.AppError.StartupFailed => true
+        _ => false
+    }
+    assert failed
+    assert !app.services[0u64].started
+    assert !app.services[1u64].started
+}
+
+test "app_env enforces APP_URL only policy" {
+    skipo_blood.app_env.validate_app_env(skipo_blood.app_env.app_env_example())?
+    skipo_blood.app_env.validate_app_env("# comment\nexport APP_URL=https://app.skipo.dev\n")?
+
+    let blocked = try {
+        skipo_blood.app_env.validate_app_env("APP_URL=https://a.dev\nDB_HOST=internal\n")?
+        false
+    } catch {
+        skipo_blood.app_env.EnvError.ForbiddenKey => true
+        _ => false
+    }
+    assert blocked
+}
+
+test "scaffold generates deterministic blood app files" {
+    let files = skipo_blood.scaffold.scaffold_blood_app("my_skipo_app")?
+    assert files.len() == 4u64
+    assert files[0u64].path == "package.blood"
+    assert files[1u64].path == ".env.example"
+    assert files[1u64].content == "APP_URL=\n"
+}
