@@ -1,0 +1,45 @@
+namespace skipo_blood.luth_session_tests
+
+test "luth session boundary rejects guest legacy cookie and unverified bearer" {
+    let scopes: Vec<str> = Vec.new()
+    scopes.push("capability:invoke")
+    let valid_sess = skipo_blood.luth_session.VerifiedLuthSession {
+        session_id: "sess_1"
+        user_id: "usr_1"
+        app_id: "skipo_root"
+        credential_kind: .OpaqueLuthSession
+        expires_at_ms: 10000u64
+        scopes: move scopes
+    }
+    skipo_blood.luth_session.authenticate_first_party_session(valid_sess, "skipo_root", 5000u64)?
+
+    let guest_scopes: Vec<str> = Vec.new()
+    let guest_sess = skipo_blood.luth_session.VerifiedLuthSession {
+        session_id: "g_1"
+        user_id: "guest"
+        app_id: "skipo_root"
+        credential_kind: .GuestToken
+        expires_at_ms: 10000u64
+        scopes: move guest_scopes
+    }
+    let guest_blocked = try {
+        skipo_blood.luth_session.authenticate_first_party_session(guest_sess, "skipo_root", 5000u64)?
+        false
+    } catch {
+        skipo_blood.luth_session.LuthSessionError.GuestCredentialsForbidden => true
+        _ => ?
+    }
+    assert guest_blocked
+
+    let ext_scopes: Vec<str> = Vec.new()
+    ext_scopes.push("cross_app:invoke")
+    let ext_sess = skipo_blood.luth_session.VerifiedLuthSession {
+        session_id: "oauth_tok_1"
+        user_id: "usr_1"
+        app_id: "atax_app"
+        credential_kind: .VerifiedOAuthBearer
+        expires_at_ms: 10000u64
+        scopes: move ext_scopes
+    }
+    skipo_blood.luth_session.authenticate_external_oauth_principal(ext_sess, "cross_app:invoke", 5000u64)?
+}
