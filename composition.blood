@@ -1,0 +1,59 @@
+namespace skipo_blood.composition
+
+// Composition manifest and architectural layer integrity validator
+// Parity with Skipo src/libraries/composition_concepts/*.
+
+@derive(Copy, Eq, Show)
+pub enum CompositionError {
+    EmptyAppName
+    LayerViolation
+    DuplicateLayer
+}
+
+@derive(Copy, Eq, Show)
+pub enum SkipoLayer {
+    Gut
+    Krnl
+    Frnl
+    Kloks
+    Floks
+    Skipo
+}
+
+pub fn layer_rank(layer: SkipoLayer) -> u64 {
+    match layer {
+        SkipoLayer.Gut => 1u64
+        SkipoLayer.Krnl => 2u64
+        SkipoLayer.Frnl => 3u64
+        SkipoLayer.Kloks => 4u64
+        SkipoLayer.Floks => 5u64
+        SkipoLayer.Skipo => 6u64
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct LayerDependency {
+    pub from_layer: SkipoLayer
+    pub depends_on: SkipoLayer
+}
+
+@derive(Show)
+pub struct CompositionManifest {
+    pub app_name: str
+    pub version: str
+    pub dependencies: Vec<LayerDependency>
+}
+
+pub fn validate_composition_integrity(manifest: CompositionManifest) -> () fails { CompositionError } {
+    if manifest.app_name.is_empty() {
+        fail .EmptyAppName
+    }
+    for i in 0..manifest.dependencies.len() {
+        let from_r = layer_rank(manifest.dependencies[i].from_layer)
+        let dep_r = layer_rank(manifest.dependencies[i].depends_on)
+        if dep_r >= from_r {
+            fail .LayerViolation
+        }
+    }
+    ()
+}
