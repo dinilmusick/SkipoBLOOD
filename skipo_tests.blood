@@ -20,7 +20,7 @@ test "application dependency startup workflows and repeat-safe dispose" {
         false
     } catch {
         skipo_blood.application.AppError.DuplicateCorrelation => true
-        _ => false
+        _ => ?
     }
     assert dup
 
@@ -40,7 +40,7 @@ test "application rolls back started services on startup failure" {
         false
     } catch {
         skipo_blood.application.AppError.StartupFailed => true
-        _ => false
+        _ => ?
     }
     assert failed
     assert !app.services[0u64].started
@@ -56,7 +56,7 @@ test "app_env enforces APP_URL only policy" {
         false
     } catch {
         skipo_blood.app_env.EnvError.ForbiddenKey => true
-        _ => false
+        _ => ?
     }
     assert blocked
 }
