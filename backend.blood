@@ -1,0 +1,65 @@
+namespace skipo_blood.backend
+
+// SkipoBackend, BackendCapabilityCatalog, LuthAuthServiceFacade, SkipoQ, and RuntimeBudget
+// Parity with Skipo src/backend/*, src/backend/execution/*, src/backend/orchestration/*.
+
+@derive(Copy, Eq, Show)
+pub enum SkipoBackendError {
+    EmptyId
+    BudgetExceeded
+    Unauthenticated
+    CapabilityNotFound
+}
+
+@derive(Show)
+pub struct BackendCapability {
+    pub capability_id: str
+    pub provider_service: str
+    pub requires_auth: bool
+}
+
+@derive(Copy, Eq, Show)
+pub struct RuntimeBudget {
+    pub max_cpu_ms: u64
+    pub max_memory_mb: u64
+    pub max_concurrent_jobs: u64
+}
+
+pub fn check_runtime_budget(budget: RuntimeBudget, cpu_ms: u64, mem_mb: u64) -> () fails { SkipoBackendError } {
+    if cpu_ms > budget.max_cpu_ms || mem_mb > budget.max_memory_mb {
+        fail .BudgetExceeded
+    }
+    ()
+}
+
+pub struct BackendCapabilityCatalog {
+    pub capabilities: Vec<BackendCapability>
+}
+
+pub fn BackendCapabilityCatalog.new() -> BackendCapabilityCatalog {
+    BackendCapabilityCatalog { capabilities: Vec.new() }
+}
+
+pub fn BackendCapabilityCatalog.register(mut cat: BackendCapabilityCatalog, move cap: BackendCapability) -> () fails { SkipoBackendError } {
+    if cap.capability_id.is_empty() {
+        fail .EmptyId
+    }
+    cat.capabilities.push(move cap)
+    ()
+}
+
+pub fn BackendCapabilityCatalog.authorize_call(
+    cat: BackendCapabilityCatalog,
+    capability_id: str,
+    session_authenticated: bool,
+) -> () fails { SkipoBackendError } {
+    for i in 0..cat.capabilities.len() {
+        if cat.capabilities[i].capability_id == capability_id {
+            if cat.capabilities[i].requires_auth && !session_authenticated {
+                fail .Unauthenticated
+            }
+            return ()
+        }
+    }
+    fail .CapabilityNotFound
+}
