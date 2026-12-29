@@ -87,12 +87,12 @@ pub fn SkipoApplication.start(mut app: SkipoApplication) -> Vec<str> fails { App
         let progressed = false
         for svc in app.services {
             if done.contains(svc.id) { continue }
-            let ready = true
-            for dep in svc.dependencies {
+            let ready = for dep in svc.dependencies {
                 if !done.contains(dep) {
-                    ready = false
-                    break
+                    break false
                 }
+            } else {
+                true
             }
             if ready {
                 let _ = done.insert(svc.id.clone())
