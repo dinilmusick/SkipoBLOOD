@@ -1,0 +1,48 @@
+namespace skipo_blood.ecosystem
+
+// Verified deployment proof authority and ranked capability discovery
+// Parity with Skipo backend/ecosystem/*.
+
+@derive(Copy, Eq, Show)
+pub enum EcosystemError {
+    EmptyDeploymentId
+    UnverifiedProof
+}
+
+@derive(Show)
+pub struct VerifiedDeployment {
+    pub deployment_id: str
+    pub capability_id: str
+    pub proof_digest: str
+    pub trust_score: u64
+    pub verified: bool
+}
+
+pub struct EcosystemRegistry {
+    pub deployments: Vec<VerifiedDeployment>
+}
+
+pub fn EcosystemRegistry.new() -> EcosystemRegistry {
+    EcosystemRegistry { deployments: Vec.new() }
+}
+
+pub fn EcosystemRegistry.register_verified(mut reg: EcosystemRegistry, move dep: VerifiedDeployment) -> () fails { EcosystemError } {
+    if dep.deployment_id.is_empty() {
+        fail .EmptyDeploymentId
+    }
+    if !dep.verified || dep.proof_digest.is_empty() {
+        fail .UnverifiedProof
+    }
+    reg.deployments.push(move dep)
+    ()
+}
+
+pub fn EcosystemRegistry.best_trust_score(reg: EcosystemRegistry, capability_id: str) -> u64 {
+    let best = 0u64
+    for i in 0..reg.deployments.len() {
+        if reg.deployments[i].capability_id == capability_id && reg.deployments[i].trust_score > best {
+            best = reg.deployments[i].trust_score
+        }
+    }
+    best
+}
