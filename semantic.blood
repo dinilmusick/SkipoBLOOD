@@ -1,0 +1,51 @@
+namespace skipo_blood.semantic
+
+// SkipoSemanticRuntime, SkipoSemanticPersistence, and AiApplicationContract
+// Parity with Skipo src/backend/semantic/*, src/agent/ai-application-contract.ts.
+
+@derive(Copy, Eq, Show)
+pub enum SemanticError {
+    EmptyKey
+    RecordNotFound
+}
+
+@derive(Show)
+pub struct SemanticRecord {
+    pub key: str
+    pub intent: str
+    pub payload: str
+    pub revision: u64
+}
+
+pub struct SemanticStore {
+    pub records: Vec<SemanticRecord>
+}
+
+pub fn SemanticStore.new() -> SemanticStore {
+    SemanticStore { records: Vec.new() }
+}
+
+pub fn SemanticStore.upsert(mut store: SemanticStore, key: str, intent: str, payload: str) -> u64 fails { SemanticError } {
+    if key.is_empty() {
+        fail .EmptyKey
+    }
+    for i in 0..store.records.len() {
+        if store.records[i].key == key {
+            store.records[i].intent = intent.clone()
+            store.records[i].payload = payload.clone()
+            store.records[i].revision = store.records[i].revision + 1u64
+            return store.records[i].revision
+        }
+    }
+    store.records.push(SemanticRecord { key: key.clone(), intent: intent.clone(), payload: payload.clone(), revision: 1u64 })
+    1u64
+}
+
+pub fn SemanticStore.get_intent(store: SemanticStore, key: str) -> str fails { SemanticError } {
+    for i in 0..store.records.len() {
+        if store.records[i].key == key {
+            return store.records[i].intent.clone()
+        }
+    }
+    fail .RecordNotFound
+}
