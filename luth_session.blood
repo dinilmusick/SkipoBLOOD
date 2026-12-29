@@ -1,0 +1,88 @@
+namespace skipo_blood.luth_session
+
+// Framework-root Luth OAuth session boundary & cross-app principal verification
+// Parity with Skipo src/backend/auth/luthSession.ts and src/backend/LuthAuthServiceFacade.ts.
+// Only verified opaque Luth app sessions authenticate first-party routes; guest credentials,
+// legacy Luth cookies, and generic unverified bearers are rejected.
+
+@derive(Copy, Eq, Show)
+pub enum LuthSessionError {
+    GuestCredentialsForbidden
+    LegacyCookieForbidden
+    UnverifiedBearerForbidden
+    SessionExpired
+    AppIdMismatch
+    InsufficientScope
+}
+
+@derive(Copy, Eq, Show)
+pub enum CredentialKind {
+    OpaqueLuthSession
+    VerifiedOAuthBearer
+    GuestToken
+    LegacyLuthCookie
+    GenericBearer
+}
+
+@derive(Show)
+pub struct VerifiedLuthSession {
+    pub session_id: str
+    pub user_id: str
+    pub app_id: str
+    pub credential_kind: CredentialKind
+    pub expires_at_ms: u64
+    pub scopes: Vec<str>
+}
+
+pub fn authenticate_first_party_session(
+    sess: VerifiedLuthSession,
+    expected_app_id: str,
+    now_ms: u64,
+) -> () fails { LuthSessionError } {
+    if sess.credential_kind == .GuestToken {
+        fail .GuestCredentialsForbidden
+    }
+    if sess.credential_kind == .LegacyLuthCookie {
+        fail .LegacyCookieForbidden
+    }
+    if sess.credential_kind != .OpaqueLuthSession {
+        fail .UnverifiedBearerForbidden
+    }
+    if sess.app_id != expected_app_id {
+        fail .AppIdMismatch
+    }
+    if now_ms >= sess.expires_at_ms {
+        fail .SessionExpired
+    }
+    ()
+}
+
+pub fn authenticate_external_oauth_principal(
+    sess: VerifiedLuthSession,
+    required_scope: str,
+    now_ms: u64,
+) -> () fails { LuthSessionError } {
+    if sess.credential_kind == .GuestToken {
+        fail .GuestCredentialsForbidden
+    }
+    if sess.credential_kind == .LegacyLuthCookie {
+        fail .LegacyCookieForbidden
+    }
+    if sess.credential_kind != .OpaqueLuthSession && sess.credential_kind != .VerifiedOAuthBearer {
+        fail .UnverifiedBearerForbidden
+    }
+    if now_ms >= sess.expires_at_ms {
+        fail .SessionExpired
+    }
+    let has_scope = for i in 0..sess.scopes.len() {
+        if sess.scopes[i] == required_scope || sess.scopes[i] == "*" {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_scope {
+        fail .InsufficientScope
+    }
+    ()
+}
