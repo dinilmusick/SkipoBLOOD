@@ -68,3 +68,42 @@ test "scaffold generates deterministic blood app files" {
     assert files[1u64].path == ".env.example"
     assert files[1u64].content == "APP_URL=\n"
 }
+
+test "composition integrity validates layer ordering" {
+    let deps: Vec<skipo_blood.composition.LayerDependency> = Vec.new()
+    deps.push(skipo_blood.composition.LayerDependency { from_layer: .Skipo, depends_on: .Kloks })
+    deps.push(skipo_blood.composition.LayerDependency { from_layer: .Kloks, depends_on: .Krnl })
+    deps.push(skipo_blood.composition.LayerDependency { from_layer: .Krnl, depends_on: .Gut })
+    let manifest = skipo_blood.composition.CompositionManifest {
+        app_name: "atax-blood", version: "0.3.0", dependencies: move deps
+    }
+    skipo_blood.composition.validate_composition_integrity(manifest)?
+}
+
+test "backend capability catalog and runtime budget" {
+    let cat = skipo_blood.backend.BackendCapabilityCatalog.new()
+    cat.register(skipo_blood.backend.BackendCapability {
+        capability_id: "hydrive.put", provider_service: "hydrive", requires_auth: true
+    })?
+    cat.authorize_call("hydrive.put", true)?
+    let budget = skipo_blood.backend.RuntimeBudget { max_cpu_ms: 5000u64, max_memory_mb: 512u64, max_concurrent_jobs: 8u64 }
+    skipo_blood.backend.check_runtime_budget(budget, 1200u64, 128u64)?
+}
+
+test "external surface semantic store and verified ecosystem" {
+    let reg = skipo_blood.external.ExternalSurfaceRegistry.new()
+    reg.expose(skipo_blood.external.ExternalEndpoint { endpoint_id: "mcp-1", protocol: .Mcp, path: "/mcp" })?
+    reg.expose(skipo_blood.external.ExternalEndpoint { endpoint_id: "http-1", protocol: .Http, path: "/api" })?
+    assert reg.count_protocol(.Mcp) == 1u64
+
+    let sem = skipo_blood.semantic.SemanticStore.new()
+    assert sem.upsert("goal:1", "sync", "{}")? == 1u64
+    assert sem.upsert("goal:1", "verify", "{}")? == 2u64
+    assert sem.get_intent("goal:1")? == "verify"
+
+    let eco = skipo_blood.ecosystem.EcosystemRegistry.new()
+    eco.register_verified(skipo_blood.ecosystem.VerifiedDeployment {
+        deployment_id: "dep-1", capability_id: "kloks.karma", proof_digest: "sha256:999", trust_score: 95u64, verified: true
+    })?
+    assert eco.best_trust_score("kloks.karma") == 95u64
+}
