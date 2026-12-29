@@ -1,0 +1,55 @@
+namespace skipo_blood.external
+
+// External module surface, HTTP/MCP adapters, and WebContainerManifest
+// Parity with Skipo src/backend/external/* and src/contracts/webContainerManifest.ts.
+
+@derive(Copy, Eq, Show)
+pub enum ExternalError {
+    EmptyId
+    DuplicateEndpoint
+}
+
+@derive(Copy, Eq, Show)
+pub enum TransportProtocol {
+    Http
+    Mcp
+    Rpc
+}
+
+@derive(Show)
+pub struct ExternalEndpoint {
+    pub endpoint_id: str
+    pub protocol: TransportProtocol
+    pub path: str
+}
+
+pub struct ExternalSurfaceRegistry {
+    pub endpoints: Vec<ExternalEndpoint>
+}
+
+pub fn ExternalSurfaceRegistry.new() -> ExternalSurfaceRegistry {
+    ExternalSurfaceRegistry { endpoints: Vec.new() }
+}
+
+pub fn ExternalSurfaceRegistry.expose(mut reg: ExternalSurfaceRegistry, move ep: ExternalEndpoint) -> () fails { ExternalError } {
+    if ep.endpoint_id.is_empty() {
+        fail .EmptyId
+    }
+    for i in 0..reg.endpoints.len() {
+        if reg.endpoints[i].endpoint_id == ep.endpoint_id {
+            fail .DuplicateEndpoint
+        }
+    }
+    reg.endpoints.push(move ep)
+    ()
+}
+
+pub fn ExternalSurfaceRegistry.count_protocol(reg: ExternalSurfaceRegistry, proto: TransportProtocol) -> u64 {
+    let total = 0u64
+    for i in 0..reg.endpoints.len() {
+        if reg.endpoints[i].protocol == proto {
+            total = total + 1u64
+        }
+    }
+    total
+}
