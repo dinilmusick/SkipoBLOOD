@@ -1,0 +1,26 @@
+namespace skipo_blood.mycelium_app_tests
+
+test "skipo app mesh resolves local services via alpha and remote namespaces via omega" {
+    let mesh = skipo_blood.mycelium_app.SkipoAppMesh.new("appZ")?
+    skipo_blood.mycelium_app.SkipoAppMesh.register_local_service(
+        mut mesh,
+        skipo_blood.mycelium_app.LocalServiceBinding {
+            service_name: "service-A", pod_id: "pod-a", version: "1.0.0", ready: true
+        },
+    )?
+    skipo_blood.mycelium_app.SkipoAppMesh.connect_remote_app(
+        mut mesh,
+        skipo_blood.mycelium_app.RemoteAppBridge {
+            remote_application: "appX", endpoint: "mcps://appx.local/mcp", protocol: "mcp", healthy: true
+        },
+    )?
+    let local_addr = skipo_blood.service_address.ServiceAddress.local("service-A")?
+    let r_local = skipo_blood.mycelium_app.SkipoAppMesh.invoke_address(mesh, local_addr, "ping", "corr-1")?
+    assert !r_local.routed_via_omega
+    assert r_local.target_address == "service-A"
+
+    let remote_addr = skipo_blood.service_address.ServiceAddress.remote("appX", "service-A")?
+    let r_remote = skipo_blood.mycelium_app.SkipoAppMesh.invoke_address(mesh, remote_addr, "ping", "corr-1")?
+    assert r_remote.routed_via_omega
+    assert r_remote.target_address == "appX/service-A"
+}

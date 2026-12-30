@@ -1,0 +1,67 @@
+name: Blood CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood-verify:
+    name: Blood Check, Lint, Native, VM & Architecture Constraints
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang and lld
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld
+          clang --version
+
+      - name: Install Blood v0.0.26
+        run: |
+          mkdir -p "$HOME/.blood/bin"
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood"
+          BLOOD_BIN="$(find "$HOME/.blood" -type f -name blood | head -n 1)"
+          chmod +x "$BLOOD_BIN"
+          ln -sf "$BLOOD_BIN" "$HOME/.blood/bin/blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" --version
+
+      - name: Blood check
+        run: blood check
+
+      - name: Blood lint
+        run: blood lint
+
+      - name: Blood test (Native Clang backend)
+        run: blood test
+
+      - name: Blood test (VM backend)
+        run: blood test --engine vm
+
+      - name: Blood property tests (16 seeds, when present)
+        run: |
+          if grep -rq 'std.Tape' *.blood; then
+            blood test --engine vm -k "property:" --seeds 0:16
+          else
+            echo "No std.Tape property tests in this package; skipping seeded property run."
+          fi
+
+      - name: Kernel architecture constraints, boundary, effect & package integrity audit
+        run: python3 scripts/check_blood_architecture.py --report .blood-architecture-report.json
+
+      - name: Upload architecture report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-architecture-report
+          path: .blood-architecture-report.json
+          include-hidden-files: true
+          if-no-files-found: error

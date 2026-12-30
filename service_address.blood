@@ -1,0 +1,47 @@
+namespace skipo_blood.service_address
+
+@derive(Copy, Eq, Show)
+pub enum ServiceAddressError {
+    EmptyApplication
+    EmptyService
+}
+
+@derive(Show)
+pub struct ServiceAddress {
+    pub application: str
+    pub service: str
+    pub remote: bool
+}
+
+pub fn ServiceAddress.local(service: str) -> ServiceAddress fails { ServiceAddressError } {
+    if service.trim().is_empty() {
+        fail .EmptyService
+    }
+    ServiceAddress {
+        application: ""
+        service: service.clone()
+        remote: false
+    }
+}
+
+pub fn ServiceAddress.remote(application: str, service: str) -> ServiceAddress fails { ServiceAddressError } {
+    if application.trim().is_empty() {
+        fail .EmptyApplication
+    }
+    if service.trim().is_empty() {
+        fail .EmptyService
+    }
+    ServiceAddress {
+        application: application.clone()
+        service: service.clone()
+        remote: true
+    }
+}
+
+pub fn ServiceAddress.display(address: ServiceAddress) -> str {
+    if address.remote {
+        "${address.application}/${address.service}"
+    } else {
+        address.service.clone()
+    }
+}
