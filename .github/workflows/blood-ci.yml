@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   blood-verify:
-    name: Blood Check, Lint, Native, VM & Architecture Constraints
+    name: Krnl Architecture Gate, Blood Check, Lint, Native & VM Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,6 +34,9 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
           "$HOME/.blood/bin/blood" --version
 
+      - name: Enforce Krnl architecture constraints (pre-compile gate)
+        run: python3 scripts/check_blood_architecture.py --report .blood-architecture-report.json
+
       - name: Blood check
         run: blood check
 
@@ -53,9 +56,6 @@ jobs:
           else
             echo "No std.Tape property tests in this package; skipping seeded property run."
           fi
-
-      - name: Kernel architecture constraints, boundary, effect & package integrity audit
-        run: python3 scripts/check_blood_architecture.py --report .blood-architecture-report.json
 
       - name: Upload architecture report
         if: always()
