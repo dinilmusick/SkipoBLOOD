@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "levels": {
+    "gut_blood": 0,
+    "krnl_blood": 1,
+    "frnl_blood": 1,
+    "kloks_blood": 2,
+    "floks_blood": 2,
+    "skipo_blood": 3
+  },
+  "ecosystem": {
+    "gut_blood": {
+      "level": 0,
+      "allowedDirect": [],
+      "requiredDirect": []
+    },
+    "krnl_blood": {
+      "level": 1,
+      "allowedDirect": ["gut_blood"],
+      "requiredDirect": []
+    },
+    "frnl_blood": {
+      "level": 1,
+      "allowedDirect": ["gut_blood"],
+      "requiredDirect": []
+    },
+    "kloks_blood": {
+      "level": 2,
+      "allowedDirect": ["gut_blood", "krnl_blood"],
+      "requiredDirect": []
+    },
+    "floks_blood": {
+      "level": 2,
+      "allowedDirect": ["gut_blood", "frnl_blood"],
+      "requiredDirect": []
+    },
+    "skipo_blood": {
+      "level": 3,
+      "allowedDirect": ["gut_blood", "krnl_blood", "frnl_blood", "kloks_blood", "floks_blood"],
+      "requiredDirect": []
+    }
+  },
+  "limits": {
+    "maxFileLines": 200,
+    "warnFileLines": 180,
+    "maxHelperFnLines": 50,
+    "warnHelperFnLines": 30,
+    "maxMainFnLines": 60,
+    "warnMainFnLines": 30,
+    "maxCyclomaticComplexity": 20,
+    "duplicateStructJaccardThreshold": 0.65,
+    "duplicateStructMinFields": 4
+  },
+  "allowedEffectModules": []
+}
