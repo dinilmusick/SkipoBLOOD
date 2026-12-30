@@ -1,0 +1,128 @@
+namespace skipo_blood.mycelium_app
+
+// Application-level Mycelium composition: each Skipo application owns its local Alpha network
+// and bridges remote applications via Mycelium Omega without merging namespaces.
+
+@derive(Copy, Eq, Show)
+pub enum AppMeshError {
+    EmptyIdentifier
+    DuplicateLocalService
+    DuplicateRemoteBridge
+    LocalServiceNotFound
+    RemoteBridgeNotFound
+    RemoteAppUnavailable
+}
+
+@derive(Show)
+pub struct LocalServiceBinding {
+    pub service_name: str
+    pub pod_id: str
+    pub version: str
+    pub ready: bool
+}
+
+@derive(Show)
+pub struct RemoteAppBridge {
+    pub remote_application: str
+    pub endpoint: str
+    pub protocol: str
+    pub healthy: bool
+}
+
+@derive(Show)
+pub struct InvocationReceipt {
+    pub caller_application: str
+    pub target_address: str
+    pub routed_via_omega: bool
+    pub correlation_id: str
+    pub result_payload: str
+}
+
+pub struct SkipoAppMesh {
+    pub application_id: str
+    pub local_services: Vec<LocalServiceBinding>
+    pub remote_bridges: Vec<RemoteAppBridge>
+}
+
+pub fn SkipoAppMesh.new(application_id: str) -> SkipoAppMesh fails { AppMeshError } {
+    if application_id.trim().is_empty() {
+        fail .EmptyIdentifier
+    }
+    SkipoAppMesh {
+        application_id: application_id.trim().clone()
+        local_services: Vec.new()
+        remote_bridges: Vec.new()
+    }
+}
+
+pub fn SkipoAppMesh.register_local_service(
+    mut mesh: SkipoAppMesh,
+    move binding: LocalServiceBinding,
+) -> () fails { AppMeshError } {
+    if binding.service_name.trim().is_empty() || binding.pod_id.trim().is_empty() {
+        fail .EmptyIdentifier
+    }
+    for i in 0..mesh.local_services.len() {
+        if mesh.local_services[i].service_name == binding.service_name {
+            fail .DuplicateLocalService
+        }
+    }
+    mesh.local_services.push(move binding)
+    ()
+}
+
+pub fn SkipoAppMesh.connect_remote_app(
+    mut mesh: SkipoAppMesh,
+    move bridge: RemoteAppBridge,
+) -> () fails { AppMeshError } {
+    if bridge.remote_application.trim().is_empty() || bridge.endpoint.trim().is_empty() {
+        fail .EmptyIdentifier
+    }
+    for i in 0..mesh.remote_bridges.len() {
+        if mesh.remote_bridges[i].remote_application == bridge.remote_application {
+            fail .DuplicateRemoteBridge
+        }
+    }
+    mesh.remote_bridges.push(move bridge)
+    ()
+}
+
+pub fn SkipoAppMesh.invoke_address(
+    mesh: SkipoAppMesh,
+    address: skipo_blood.service_address.ServiceAddress,
+    payload: str,
+    correlation_id: str,
+) -> InvocationReceipt fails { AppMeshError } {
+    if correlation_id.trim().is_empty() {
+        fail .EmptyIdentifier
+    }
+    if !address.remote {
+        for i in 0..mesh.local_services.len() {
+            if mesh.local_services[i].service_name == address.service && mesh.local_services[i].ready {
+                return InvocationReceipt {
+                    caller_application: mesh.application_id.clone()
+                    target_address: skipo_blood.service_address.ServiceAddress.display(address)
+                    routed_via_omega: false
+                    correlation_id: correlation_id.clone()
+                    result_payload: "alpha:${mesh.application_id}/${address.service}(${payload})"
+                }
+            }
+        }
+        fail .LocalServiceNotFound
+    }
+    for i in 0..mesh.remote_bridges.len() {
+        if mesh.remote_bridges[i].remote_application == address.application {
+            if !mesh.remote_bridges[i].healthy {
+                fail .RemoteAppUnavailable
+            }
+            return InvocationReceipt {
+                caller_application: mesh.application_id.clone()
+                target_address: skipo_blood.service_address.ServiceAddress.display(address)
+                routed_via_omega: true
+                correlation_id: correlation_id.clone()
+                result_payload: "omega:${address.application}/${address.service}(${payload})"
+            }
+        }
+    }
+    fail .RemoteBridgeNotFound
+}
